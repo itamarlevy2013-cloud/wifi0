@@ -52,6 +52,8 @@ def make_handler(monitor: Monitor):
             path = self.path.split("?", 1)[0]
             if path == "/api/state":
                 return self._json(monitor.state())
+            if path == "/api/speedtest":
+                return self._json({**monitor.speed.status(), "history": store.speedtests(20)})
             if path == "/" or path == "/index.html":
                 path = "/index.html"
             file = (WEB_DIR / path.lstrip("/")).resolve()
@@ -73,6 +75,9 @@ def make_handler(monitor: Monitor):
             if not self._same_origin():
                 return self._json({"error": "forbidden"}, 403)
             path = self.path.split("?", 1)[0]
+            if path == "/api/speedtest":
+                started = monitor.speed.start()
+                return self._json({"ok": True, "started": started})
             if path == "/api/scan":
                 monitor.request_scan()
                 return self._json({"ok": True})

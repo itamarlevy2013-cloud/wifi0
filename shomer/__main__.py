@@ -36,6 +36,7 @@ def main(argv=None) -> None:
         store = Store(db)
         monitor = Monitor(store, DATA, interval=max(10, min(args.interval, 15)), network=DemoNetwork(store))
         monitor.away_after = monitor.interval * 2
+        monitor.speed.simulate = True
     else:
         store = Store(args.db)
         monitor = Monitor(store, DATA, interval=args.interval, subnet=args.subnet, webhook=args.webhook)

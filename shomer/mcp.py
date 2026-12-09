@@ -55,6 +55,12 @@ TOOLS = [
         "inputSchema": {"type": "object", "properties": {}},
     },
     {
+        "name": "speed_test",
+        "description": "Run an internet speed test (download, upload in Mbps; ping and jitter in ms) from the "
+                       "computer running Shomer, takes about 20 seconds. Also returns recent past results.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
         "name": "label_device",
         "description": "Give a device a friendly name, and/or mark it as approved (trusted) or not.",
         "inputSchema": {
@@ -126,6 +132,14 @@ class Tools:
         result["changes"] = self.recent_activity(hours=(time.time() - since) / 3600 + 0.01)
         result["status"] = self.network_status()
         return result
+
+    def speed_test(self, **_):
+        from .speedtest import SpeedTest
+        result = SpeedTest(on_done=lambda r, ts: self.store.add_speedtest(r, ts)).run_blocking()
+        history = [{"time": _when(t["ts"]), "download_mbps": t["down"], "upload_mbps": t["up"],
+                    "ping_ms": t["ping"]} for t in self.store.speedtests(6)[1:]]
+        return {"download_mbps": result["down"], "upload_mbps": result["up"], "ping_ms": result["ping"],
+                "jitter_ms": result["jitter"], "server": result["server"], "previous": history}
 
     def label_device(self, mac, label=None, trusted=None, **_):
         fields = {}

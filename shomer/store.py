@@ -35,6 +35,15 @@ CREATE TABLE IF NOT EXISTS presence (
     hour  INTEGER NOT NULL,       -- unix time // 3600
     PRIMARY KEY (mac, hour)
 );
+CREATE TABLE IF NOT EXISTS speedtests (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts      REAL NOT NULL,
+    ping    REAL,                 -- ms
+    jitter  REAL,                 -- ms
+    down    REAL,                 -- Mbps
+    up      REAL,                 -- Mbps
+    server  TEXT
+);
 CREATE TABLE IF NOT EXISTS meta (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -145,6 +154,20 @@ class Store:
                 "WHERE e.ts >= ? ORDER BY e.ts DESC, e.id DESC LIMIT ?",
                 (since, limit),
             ).fetchall()
+        return [dict(r) for r in rows]
+
+    # ---------------------------------------------------------- speed tests
+    def add_speedtest(self, r: dict, ts: float | None = None) -> None:
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO speedtests(ts, ping, jitter, down, up, server) VALUES(?, ?, ?, ?, ?, ?)",
+                (ts or time.time(), r.get("ping"), r.get("jitter"), r.get("down"), r.get("up"), r.get("server")),
+            )
+            self._db.commit()
+
+    def speedtests(self, limit: int = 20) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM speedtests ORDER BY ts DESC LIMIT ?", (limit,)).fetchall()
         return [dict(r) for r in rows]
 
     # ------------------------------------------------------------ presence

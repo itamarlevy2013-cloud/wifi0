@@ -77,6 +77,43 @@
       <ul class="review-list" id="review-list"></ul>
     </section>
 
+    <section class="panel speed" id="speed">
+      <div class="speed-bar"><span id="sp-bar"></span></div>
+      <div class="panel-head">
+        <div>
+          <h2>מהירות אינטרנט</h2>
+          <div class="panel-sub" id="sp-sub">נמדד מהמחשב שמריץ את שומר</div>
+        </div>
+        <button class="btn" id="sp-btn" type="button">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 13.5a7 7 0 1 1 13 0"/><path d="m10 12 3.2-4.2"/><circle cx="10" cy="12.2" r="1"/></svg>
+          <span id="sp-btn-text">בדיקת מהירות</span>
+        </button>
+      </div>
+      <div class="speed-body">
+        <div class="metrics">
+          <div class="metric" data-m="down">
+            <div class="metric-label"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v13M5 11l5 5 5-5"/></svg>הורדה</div>
+            <div class="metric-value"><span id="sp-down">—</span><small>Mbps</small></div>
+            <div class="metric-note" id="sp-down-note">&nbsp;</div>
+          </div>
+          <div class="metric" data-m="up">
+            <div class="metric-label"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17V4M5 9l5-5 5 5"/></svg>העלאה</div>
+            <div class="metric-value"><span id="sp-up">—</span><small>Mbps</small></div>
+            <div class="metric-note" id="sp-up-note">&nbsp;</div>
+          </div>
+          <div class="metric" data-m="ping">
+            <div class="metric-label"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 10h3l2-5 3 10 2-5h5"/></svg>פינג</div>
+            <div class="metric-value"><span id="sp-ping">—</span><small>ms</small></div>
+            <div class="metric-note" id="sp-ping-note">&nbsp;</div>
+          </div>
+        </div>
+        <div class="history">
+          <div class="history-head"><span>הורדה בבדיקות האחרונות</span><span class="muted" id="sp-hist-max"></span></div>
+          <div class="history-bars" id="sp-history"></div>
+        </div>
+      </div>
+    </section>
+
     <div class="layout">
       <section class="panel devices">
         <div class="panel-head">

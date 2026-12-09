@@ -79,6 +79,10 @@ class DemoNetwork:
             for h in range(int(t // 3600), hour):
                 store.mark_presence([mac], h * 3600 + 1)
             self.online.add(mac)
+        for days_ago, down, up, ping in ((6.2, 471.3, 96.2, 8.4), (4.9, 388.0, 91.5, 9.1), (3.1, 455.6, 94.8, 7.9),
+                                         (1.8, 212.4, 88.1, 14.6), (0.9, 492.7, 97.3, 8.0), (0.12, 468.9, 95.1, 8.6)):
+            store.add_speedtest({"down": down, "up": up, "ping": ping, "jitter": 1.2, "server": "TLV"},
+                                now - days_ago * 86400)
         store.prune()
 
     def scan(self) -> dict[str, str]:

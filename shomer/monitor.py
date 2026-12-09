@@ -25,6 +25,8 @@ class Monitor:
         self.info = network.info if network else scanner.detect_network(subnet)
         self.scanning = False
         self.last_error: str | None = None
+        from .speedtest import SpeedTest
+        self.speed = SpeedTest(on_done=lambda r, ts: self.store.add_speedtest(r, ts))
         self._wake = threading.Event()
         self._lock = threading.Lock()
         self.store.set_meta("network", self.info.__dict__)
@@ -196,4 +198,5 @@ def snapshot(store: Store, *, interval=None, scanning=False, error=None, event_l
         },
         "devices": devices,
         "events": store.events(limit=event_limit),
+        "speedtests": store.speedtests(20),
     }

@@ -126,6 +126,7 @@ function render() {
   $("#s-review").parentElement.classList.toggle("attention", stats.unreviewed > 0);
   document.title = (stats.unreviewed ? `(${stats.unreviewed}) ` : "") + "שומר · ניטור רשת";
 
+  if (!speedPolling) renderSpeed(null, state.speedtests || []);
   renderReview(devices.filter((d) => !d.trusted));
   renderTable(devices);
   renderFeed($("#feed"), state.events, true);
@@ -223,6 +224,85 @@ function renderFeed(el, events, clickable) {
       </li>`;
   }
   el.innerHTML = html;
+}
+
+/* ------------------------------------------------------------ speed */
+let speedPolling = false;
+const fmt = (v) => (v == null ? "—" : v >= 100 ? Math.round(v) : v.toFixed(1));
+function quality(kind, v) {
+  if (v == null) return null;
+  const scale = {
+    down: [[100, "great", "מצוין"], [25, "good", "טוב"], [10, "ok", "סביר"], [0, "bad", "איטי"]],
+    up: [[20, "great", "מצוין"], [5, "good", "טוב"], [2, "ok", "סביר"], [0, "bad", "איטי"]],
+  }[kind];
+  if (kind === "ping") {
+    return v < 20 ? ["great", "מצוין"] : v < 50 ? ["good", "טוב"] : v < 100 ? ["ok", "סביר"] : ["bad", "גבוה"];
+  }
+  const hit = scale.find(([min]) => v >= min);
+  return [hit[1], hit[2]];
+}
+const USES = {
+  down: (v) => v >= 100 ? "מספיק לכמה סטרימינג 4K במקביל" : v >= 25 ? "מספיק לסטרימינג 4K" : v >= 10 ? "מספיק לסטרימינג HD" : "גלישה בסיסית",
+  up: (v) => v >= 20 ? "שיחות וידאו והעלאת קבצים בלי בעיה" : v >= 5 ? "מספיק לשיחות וידאו" : "שיחות וידאו עלולות להיתקע",
+  ping: (v, j) => (v < 50 ? "מתאים למשחקים אונליין" : "עלול להורגש במשחקים ובשיחות") + (j != null ? ` · ג׳יטר ${fmt(j)} ms` : ""),
+};
+
+function renderSpeed(live, history) {
+  const last = history[0];
+  const r = live ? live.result : last ? { down: last.down, up: last.up, ping: last.ping, jitter: last.jitter, server: last.server } : {};
+  const testing = !!(live && live.running);
+  const panel = $("#speed");
+  panel.classList.toggle("testing", testing);
+  $("#sp-bar").style.width = testing ? `${Math.round(live.progress * 100)}%` : "0";
+  $("#sp-btn").disabled = testing;
+  $("#sp-btn-text").textContent = testing
+    ? { ping: "מודד פינג…", download: "מודד הורדה…", upload: "מודד העלאה…" }[live.phase] || "בודק…"
+    : "בדיקת מהירות";
+
+  const order = ["ping", "download", "upload"];
+  for (const el of panel.querySelectorAll(".metric")) {
+    const phase = { down: "download", up: "upload", ping: "ping" }[el.dataset.m];
+    el.classList.toggle("active", testing && live.phase === phase);
+    el.classList.toggle("done", testing && order.indexOf(live.phase) > order.indexOf(phase));
+  }
+  for (const k of ["down", "up", "ping"]) {
+    $(`#sp-${k}`).textContent = fmt(r[k]);
+    const q = quality(k, r[k]);
+    const settled = r[k] != null && (!testing || order.indexOf(live.phase) > order.indexOf({ down: "download", up: "upload", ping: "ping" }[k]));
+    $(`#sp-${k}-note`).innerHTML = settled && q ? `<b class="q-${q[0]}">${q[1]}</b><span class="use"> · ${esc(USES[k](r[k], r.jitter))}</span>` : "&nbsp;";
+  }
+
+  if (live && live.error) $("#sp-sub").textContent = live.error;
+  else if (testing) $("#sp-sub").textContent = "הבדיקה לוקחת כ־20 שניות. בזמן הבדיקה כדאי לא להוריד דברים כבדים.";
+  else if (last) $("#sp-sub").textContent = `בדיקה אחרונה ${ago(last.ts, state.now)}${last.server ? ` · שרת ${last.server}` : ""} · נמדד מהמחשב שמריץ את שומר`;
+  else $("#sp-sub").textContent = "עדיין לא נבדק. הבדיקה נמדדת מהמחשב שמריץ את שומר.";
+
+  const hist = [...history].slice(0, 12).reverse();
+  const max = Math.max(...hist.map((h) => h.down || 0), 1);
+  $("#sp-hist-max").textContent = hist.length ? `עד ${fmt(max)} Mbps` : "";
+  $("#sp-history").innerHTML = hist.length
+    ? hist.map((h, i) => `<i class="${i === hist.length - 1 ? "last" : ""}" style="height:${Math.max(4, (h.down / max) * 100)}%"
+        title="${esc(fullDate(h.ts))}\nהורדה ${fmt(h.down)} · העלאה ${fmt(h.up)} Mbps · פינג ${fmt(h.ping)} ms"></i>`).join("")
+    : '<span class="history-empty">ההיסטוריה תופיע כאן אחרי הבדיקה הראשונה</span>';
+}
+
+async function pollSpeed() {
+  speedPolling = true;
+  try {
+    for (;;) {
+      const s = await api("/api/speedtest");
+      renderSpeed(s, s.history);
+      if (!s.running) {
+        if (s.phase === "error") toast("בדיקת המהירות נכשלה. בדוק את החיבור לאינטרנט.");
+        if (s.phase === "done") toast(`הורדה ${fmt(s.result.down)} Mbps · העלאה ${fmt(s.result.up)} Mbps`);
+        if (state) state.speedtests = s.history;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  } finally {
+    speedPolling = false;
+  }
 }
 
 /* ----------------------------------------------------------- drawer */
@@ -331,6 +411,12 @@ $("#scan-btn").addEventListener("click", async () => {
   for (let i = 0; i < 30 && scanRequestedAt; i++) { await new Promise((r) => setTimeout(r, 1000)); await refresh(); }
 });
 
+$("#sp-btn").addEventListener("click", async () => {
+  $("#sp-btn").disabled = true;
+  await api("/api/speedtest", { method: "POST", body: "{}" });
+  pollSpeed();
+});
+
 $("#trust-all").addEventListener("click", async () => {
   await api("/api/devices/trust-all", { method: "POST", body: "{}" });
   await refresh();
@@ -369,5 +455,5 @@ $("#d-forget").addEventListener("click", async () => {
 });
 
 syncNotifyButton();
-refresh();
+refresh().then(async () => { const s = await api("/api/speedtest"); if (s.running) pollSpeed(); });
 setInterval(refresh, 5000);
