@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>שומר · ניטור רשת</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316181d'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23fff'/%3E%3Cpath d='M8 16a8 8 0 0 1 16 0' stroke='%23fff' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Hebrew:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="7"/>
+          <circle cx="16" cy="18" r="3.6"/>
+          <path d="M8.5 18a7.5 7.5 0 0 1 15 0"/>
+        </svg>
+        <div>
+          <div class="brand-name">שומר</div>
+          <div class="brand-sub" id="net-meta">מזהה רשת…</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span class="scan-status" id="scan-status"><span class="pulse"></span><span id="scan-text">—</span></span>
+        <button class="btn btn-quiet" id="notify-btn" type="button" title="התראות דפדפן על מכשירים חדשים">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5.5 1.5 5.5h-13S5 12 5 8Z"/><path d="M8.3 16.5a1.8 1.8 0 0 0 3.4 0"/></svg>
+          <span id="notify-label">התראות</span>
+        </button>
+        <button class="btn btn-primary" id="scan-btn" type="button">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3"/><path d="M16.2 3.5v3.2H13"/></svg>
+          סרוק עכשיו
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="demo-note" id="demo-note" hidden>
+    <div class="wrap">מצב הדגמה — הנתונים מדומים ולא נסרקת רשת אמיתית. להפעלה על הרשת שלך: <code dir="ltr">python3 run.py</code></div>
+  </div>
+
+  <main class="wrap">
+    <section class="stats" aria-label="סיכום">
+      <div class="stat">
+        <div class="stat-label">מחוברים עכשיו</div>
+        <div class="stat-value" id="s-online">—</div>
+        <div class="stat-note" id="s-online-note">&nbsp;</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">מכשירים מוכרים</div>
+        <div class="stat-value" id="s-total">—</div>
+        <div class="stat-note">כל מי שנראה ברשת</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">חדשים ב־24 שעות</div>
+        <div class="stat-value" id="s-new">—</div>
+        <div class="stat-note" id="s-new-note">&nbsp;</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">ממתינים לבדיקה</div>
+        <div class="stat-value" id="s-review">—</div>
+        <div class="stat-note">מכשירים שלא אישרת</div>
+      </div>
+    </section>
+
+    <section class="review" id="review" hidden>
+      <div class="review-head">
+        <div>
+          <h2 id="review-title">מכשירים חדשים ממתינים לבדיקה</h2>
+          <p>אם אתה מזהה את המכשיר, סמן אותו כמוכר. אם לא — כדאי לבדוק מי מחובר ולשנות את סיסמת הרשת.</p>
+        </div>
+        <button class="btn btn-quiet" id="trust-all" type="button">סמן הכל כמוכר</button>
+      </div>
+      <ul class="review-list" id="review-list"></ul>
+    </section>
+
+    <div class="layout">
+      <section class="panel devices">
+        <div class="panel-head">
+          <h2>מכשירים</h2>
+          <div class="toolbar">
+            <div class="segmented" role="tablist" id="filters">
+              <button role="tab" data-filter="all" aria-selected="true">הכל <span></span></button>
+              <button role="tab" data-filter="online">מחוברים <span></span></button>
+              <button role="tab" data-filter="offline">לא מחוברים <span></span></button>
+              <button role="tab" data-filter="review">לבדיקה <span></span></button>
+            </div>
+            <label class="search">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.3 3.3"/></svg>
+              <input type="search" id="search" placeholder="חיפוש לפי שם, IP, יצרן…" autocomplete="off">
+            </label>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>מכשיר</th>
+                <th>כתובת</th>
+                <th class="col-presence">24 שעות אחרונות</th>
+                <th>נראה לאחרונה</th>
+              </tr>
+            </thead>
+            <tbody id="device-rows"></tbody>
+          </table>
+          <div class="empty" id="empty" hidden>אין מכשירים שתואמים לסינון.</div>
+        </div>
+      </section>
+
+      <aside class="panel activity">
+        <div class="panel-head">
+          <h2>פעילות</h2>
+          <div class="legend">
+            <span><i class="mk mk-join"></i>הצטרף</span>
+            <span><i class="mk mk-leave"></i>התנתק</span>
+            <span><i class="mk mk-new"></i>חדש</span>
+          </div>
+        </div>
+        <ol class="feed" id="feed"></ol>
+      </aside>
+    </div>
+
+    <footer class="foot">
+      <span>הנתונים נשמרים במחשב שלך בלבד.</span>
+      <span id="foot-scan"></span>
+    </footer>
+  </main>
+
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="drawer" id="drawer" aria-hidden="true" tabindex="-1">
+    <div class="drawer-head">
+      <div class="drawer-title">
+        <span class="kind-icon" id="d-icon"></span>
+        <div>
+          <h3 id="d-name"></h3>
+          <div class="muted" id="d-sub"></div>
+        </div>
+      </div>
+      <button class="icon-btn" id="d-close" type="button" aria-label="סגור">
+        <svg viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body">
+      <label class="field">
+        <span>שם המכשיר</span>
+        <input type="text" id="d-label" maxlength="60" placeholder="למשל: הטלפון של נועה">
+      </label>
+      <label class="toggle">
+        <input type="checkbox" id="d-trusted">
+        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        <span>
+          <strong>מכשיר מוכר</strong>
+          <small>מכשירים מוכרים לא יופיעו ברשימת הבדיקה</small>
+        </span>
+      </label>
+
+      <div class="drawer-section">
+        <h4>נוכחות ב־24 השעות האחרונות</h4>
+        <div id="d-presence"></div>
+        <div class="presence-axis"><span>לפני 24 ש׳</span><span>לפני 12 ש׳</span><span>עכשיו</span></div>
+      </div>
+
+      <dl class="details" id="d-details"></dl>
+
+      <div class="drawer-section">
+        <h4>היסטוריה</h4>
+        <ol class="feed feed-compact" id="d-events"></ol>
+      </div>
+    </div>
+    <div class="drawer-foot">
+      <button class="btn btn-danger-quiet" id="d-forget" type="button">הסר מהרשימה</button>
+      <button class="btn btn-primary" id="d-save" type="button">שמירה</button>
+    </div>
+  </aside>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
