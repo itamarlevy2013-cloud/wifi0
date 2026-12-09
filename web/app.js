@@ -76,6 +76,7 @@ const isNew = (d) => state.now - d.first_seen < 86400;
 // The best title we have for a device, and whether it is only a guess.
 function title(d) {
   if (d.label || d.hostname) return { text: d.label || d.hostname, guess: false };
+  if (d.model) return { text: d.model, guess: false };
   if (d.vendor) return { text: d.vendor, guess: false };
   if (d.kind && d.kind !== "unknown") return { text: KIND_NAMES[d.kind], guess: true };
   return { text: "מכשיר לא מזוהה", guess: true };
@@ -83,7 +84,8 @@ function title(d) {
 function subline(d) {
   const shown = title(d).text, parts = [];
   if (d.label && d.hostname) parts.push(d.hostname);
-  if (d.vendor && d.vendor !== shown) parts.push(d.vendor);
+  if (d.model && d.model !== shown) parts.push(d.model);
+  if (d.vendor && d.vendor !== shown && !(d.model || "").toLowerCase().includes(d.vendor.split(" ")[0].toLowerCase())) parts.push(d.vendor);
   if (d.kind && d.kind !== "unknown" && KIND_NAMES[d.kind] !== shown) parts.push(KIND_NAMES[d.kind]);
   if (d.randomized && !d.vendor) parts.push(d.label || d.hostname ? "כתובת MAC פרטית" : "כתובת MAC פרטית · כנראה טלפון או מחשב נייד");
   return parts.join(" · ") || "אין פרטים נוספים";
@@ -160,7 +162,7 @@ function matches(d) {
   if (filter === "offline" && d.online) return false;
   if (filter === "review" && d.trusted) return false;
   if (!query) return true;
-  const hay = [d.label, d.hostname, d.vendor, d.ip, d.mac, KIND_NAMES[d.kind]].join(" ").toLowerCase();
+  const hay = [d.label, d.hostname, d.model, d.vendor, d.ip, d.mac, KIND_NAMES[d.kind]].join(" ").toLowerCase();
   return hay.includes(query);
 }
 
@@ -211,7 +213,7 @@ function renderFeed(el, events, clickable) {
   for (const e of events) {
     const day = dayLabel(e.ts);
     if (clickable && day !== lastDay) { html += `<li class="feed-day">${esc(day)}</li>`; lastDay = day; }
-    const who = e.label || e.hostname || e.vendor || (e.kind && e.kind !== "unknown" ? KIND_NAMES[e.kind] : "מכשיר לא מזוהה");
+    const who = e.label || e.hostname || e.model || e.vendor || (e.kind && e.kind !== "unknown" ? KIND_NAMES[e.kind] : "מכשיר לא מזוהה");
     html += `
       <li class="feed-item" ${clickable ? `data-open="${e.mac}"` : ""}>
         <time datetime="${new Date(e.ts * 1000).toISOString()}">${clickable ? hhmm(e.ts) : `${esc(dayLabel(e.ts))} ${hhmm(e.ts)}`}</time>
@@ -254,6 +256,7 @@ function fillDrawer(resetInputs) {
     ["כתובת IP", `<span class="mono">${esc(d.ip)}</span>`],
     ["כתובת MAC", `<span class="mono">${esc(d.mac)}</span>${d.randomized ? '<span class="hint">כתובת פרטית (אקראית) — טלפונים ומחשבים מודרניים משתמשים בה כדי לשמור על פרטיות, ולכן היצרן לא ידוע.</span>' : ""}`],
     ["יצרן", esc(d.vendor || "לא ידוע")],
+    ["דגם", d.model ? esc(d.model) : '<span class="muted">המכשיר לא מפרסם את הדגם שלו</span>'],
     ["שם ברשת", d.hostname ? `<span class="mono">${esc(d.hostname)}</span>` : '<span class="muted">—</span>'],
     ["סוג משוער", esc(KIND_NAMES[d.kind] || "לא ידוע")],
     ["נראה לראשונה", esc(fullDate(d.first_seen))],

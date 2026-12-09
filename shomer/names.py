@@ -38,7 +38,8 @@ def clean(name: str | None, ip: str) -> str | None:
 
 # --------------------------------------------------------------- mDNS
 def _dns_query(qname: str, qtype: int) -> bytes:
-    labels = b"".join(bytes([len(p)]) + p.encode() for p in qname.split(".")) + b"\x00"
+    parts = [p.encode("utf-8")[:63] for p in qname.split(".") if p]
+    labels = b"".join(bytes([len(p)]) + p for p in parts) + b"\x00"
     return struct.pack(">HHHHHH", 0, 0, 1, 0, 0, 0) + labels + struct.pack(">HH", qtype, 1)
 
 

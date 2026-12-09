@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS meta (
 """
 
 DEVICE_COLS = (
-    "mac", "ip", "hostname", "vendor", "label", "kind", "randomized",
+    "mac", "ip", "hostname", "vendor", "model", "label", "kind", "randomized",
     "trusted", "online", "first_seen", "last_seen",
 )
 
@@ -56,6 +56,9 @@ class Store:
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(SCHEMA)
+        cols = {r["name"] for r in self._db.execute("PRAGMA table_info(devices)")}
+        if "model" not in cols:  # added in 1.1
+            self._db.execute("ALTER TABLE devices ADD COLUMN model TEXT")
         self._db.commit()
 
     # ---------------------------------------------------------------- meta
@@ -137,7 +140,7 @@ class Store:
     def events(self, since: float = 0, limit: int = 200) -> list[dict]:
         with self._lock:
             rows = self._db.execute(
-                "SELECT e.*, d.label, d.hostname, d.vendor, d.kind, d.randomized "
+                "SELECT e.*, d.label, d.hostname, d.vendor, d.model, d.kind, d.randomized "
                 "FROM events e LEFT JOIN devices d ON d.mac = e.mac "
                 "WHERE e.ts >= ? ORDER BY e.ts DESC, e.id DESC LIMIT ?",
                 (since, limit),

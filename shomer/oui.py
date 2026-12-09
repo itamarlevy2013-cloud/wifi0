@@ -85,7 +85,7 @@ def is_randomized(mac: str) -> bool:
 KIND_RULES = [
     ("phone", r"iphone|android|galaxy|pixel|oneplus|xiaomi|redmi|huawei|oppo|motorola|phone|sm-[a-z]"),
     ("tablet", r"ipad|tab|kindle"),
-    ("tv", r"\btv\b|tv-|roku|chromecast|fire-?tv|bravia|appletv|apple-tv|webos|tizen|shield"),
+    ("tv", r"\btv\b|webos|oled|nanocell|qned|bravia|tv-|roku|chromecast|fire-?tv|bravia|appletv|apple-tv|webos|tizen|shield"),
     ("speaker", r"echo|alexa|sonos|homepod|nest-?(mini|audio|hub)|google-?home|speaker"),
     ("printer", r"printer|epson|canon|brother|hp[a-f0-9]{6}|laserjet|officejet|deskjet"),
     ("console", r"playstation|ps[45]|xbox|nintendo|switch"),

@@ -73,27 +73,45 @@ class Monitor:
                 found = self.network.scan() if self.network else scanner.scan(self.info)
                 names = self.network.hostnames(found) if self.network else \
                     scanner.resolve_hostnames(list(found.values()))
-                summary = self._apply(found, names, started)
+                details = {} if self.network else self._probe(found)
+                summary = self._apply(found, names, started, details)
             finally:
                 self.scanning = False
             self.store.set_meta("last_scan", {"at": time.time(), "duration": round(time.time() - started, 2),
                                               "found": len(found)})
             return summary
 
-    def _apply(self, found: dict[str, str], names: dict[str, str], now: float) -> dict:
+    def _probe(self, found: dict[str, str]) -> dict:
+        """Ask devices for their model. Every 10 minutes, or straight away when something new appears."""
+        from .probe import probe
+        known = {d["mac"] for d in self.store.devices()}
+        due = time.time() - (self.store.get_meta("last_probe") or 0) > 600
+        if not due and not (set(found) - known):
+            return {}
+        try:
+            result = probe(found, self.info.subnet)
+        except Exception:
+            return {}
+        self.store.set_meta("last_probe", time.time())
+        return result
+
+    def _apply(self, found: dict[str, str], names: dict[str, str], now: float, details: dict | None = None) -> dict:
         known = {d["mac"]: d for d in self.store.devices()}
         new, joined, left = [], [], []
+        details = details or {}
 
         for mac, ip in found.items():
             dev = known.get(mac)
-            hostname = names.get(ip) or (dev or {}).get("hostname")
+            info = details.get(ip, {})
+            hostname = names.get(ip) or (dev or {}).get("hostname") or info.get("friendly")
+            model = info.get("model") or (dev or {}).get("model")
             vendor = self.vendors.lookup(mac) or (dev or {}).get("vendor")
             if self.network:
                 vendor = self.network.vendor(mac) or vendor
-            kind = guess_kind(hostname, vendor, is_gateway=ip == self.info.gateway,
+            kind = guess_kind(f"{hostname or ''} {model or ''}", vendor, is_gateway=ip == self.info.gateway,
                               is_self=mac == self.info.self_mac)
             if dev is None:
-                record = dict(mac=mac, ip=ip, hostname=hostname, vendor=vendor, kind=kind,
+                record = dict(mac=mac, ip=ip, hostname=hostname, vendor=vendor, model=model, kind=kind,
                               randomized=int(is_randomized(mac)), online=1,
                               # your own computer and the router are obviously yours
                               trusted=int(mac == self.info.self_mac or ip == self.info.gateway),
@@ -106,8 +124,9 @@ class Monitor:
                     self.store.add_event(mac, "join", ip, now)
                     joined.append(dev)
                 self.store.upsert_device(dict(
-                    mac=mac, ip=ip, hostname=hostname, vendor=vendor, online=1, last_seen=now,
-                    kind=dev["kind"] if dev["kind"] not in (None, "unknown") else kind,
+                    mac=mac, ip=ip, hostname=hostname, vendor=vendor, model=model, online=1, last_seen=now,
+                    kind=kind if model and not dev["model"] else
+                    dev["kind"] if dev["kind"] not in (None, "unknown") else kind,
                 ))
 
         for mac, dev in known.items():

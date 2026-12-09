@@ -77,6 +77,7 @@ def _when(ts):
 def _device(d: dict) -> dict:
     return {
         "name": d["name"] or "Unknown device", "mac": d["mac"], "ip": d["ip"], "vendor": d["vendor"],
+        "model": d.get("model"),
         "hostname": d["hostname"], "type": d["kind"], "online": bool(d["online"]),
         "approved": bool(d["trusted"]), "private_mac": bool(d["randomized"]),
         "first_seen": _when(d["first_seen"]), "last_seen": _when(d["last_seen"]),
