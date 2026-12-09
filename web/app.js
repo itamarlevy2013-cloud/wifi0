@@ -73,19 +73,24 @@ async function refresh() {
 }
 
 const isNew = (d) => state.now - d.first_seen < 86400;
-const displayName = (d) => d.label || d.hostname || null;
+// The best title we have for a device, and whether it is only a guess.
+function title(d) {
+  if (d.label || d.hostname) return { text: d.label || d.hostname, guess: false };
+  if (d.vendor) return { text: d.vendor, guess: false };
+  if (d.kind && d.kind !== "unknown") return { text: KIND_NAMES[d.kind], guess: true };
+  return { text: "מכשיר לא מזוהה", guess: true };
+}
 function subline(d) {
-  const parts = [];
+  const shown = title(d).text, parts = [];
   if (d.label && d.hostname) parts.push(d.hostname);
-  if (d.vendor) parts.push(d.vendor);
-  else if (d.randomized) parts.push("כתובת MAC פרטית");
-  if (!parts.length) parts.push(KIND_NAMES[d.kind] || "");
-  return parts.join(" · ");
+  if (d.vendor && d.vendor !== shown) parts.push(d.vendor);
+  if (d.kind && d.kind !== "unknown" && KIND_NAMES[d.kind] !== shown) parts.push(KIND_NAMES[d.kind]);
+  if (d.randomized && !d.vendor) parts.push(d.label || d.hostname ? "כתובת MAC פרטית" : "כתובת MAC פרטית · כנראה טלפון או מחשב נייד");
+  return parts.join(" · ") || "אין פרטים נוספים";
 }
 function nameHtml(d) {
-  const n = displayName(d);
-  if (n) return esc(n);
-  return `<span class="unnamed">${d.vendor ? esc(d.vendor) : "מכשיר לא מזוהה"}</span>`;
+  const t = title(d);
+  return t.guess ? `<span class="unnamed">${esc(t.text)}</span>` : esc(t.text);
 }
 
 /* ----------------------------------------------------------- render */
@@ -136,7 +141,7 @@ function renderReview(list) {
       <div class="dev">
         <span class="kind-icon">${icon(d.kind)}<i class="dot ${d.online ? "on" : ""}"></i></span>
         <div style="min-width:0">
-          <div class="dev-name">${nameHtml(d)}</div>
+          <div class="dev-name">${nameHtml(d)}${d.mac === state.network.self_mac ? ' <span class="tag tag-self">המחשב הזה</span>' : ""}</div>
           <div class="dev-sub">${esc(subline(d))}</div>
         </div>
       </div>
@@ -206,7 +211,7 @@ function renderFeed(el, events, clickable) {
   for (const e of events) {
     const day = dayLabel(e.ts);
     if (clickable && day !== lastDay) { html += `<li class="feed-day">${esc(day)}</li>`; lastDay = day; }
-    const who = e.label || e.hostname || e.vendor || "מכשיר לא מזוהה";
+    const who = e.label || e.hostname || e.vendor || (e.kind && e.kind !== "unknown" ? KIND_NAMES[e.kind] : "מכשיר לא מזוהה");
     html += `
       <li class="feed-item" ${clickable ? `data-open="${e.mac}"` : ""}>
         <time datetime="${new Date(e.ts * 1000).toISOString()}">${clickable ? hhmm(e.ts) : `${esc(dayLabel(e.ts))} ${hhmm(e.ts)}`}</time>
@@ -264,9 +269,9 @@ function detectNewDevices() {
   if (knownMacs) {
     const fresh = state.devices.filter((d) => !knownMacs.has(d.mac));
     for (const d of fresh) {
-      toast(`מכשיר חדש הצטרף לרשת: ${displayName(d) || d.vendor || d.ip}`);
+      toast(`מכשיר חדש הצטרף לרשת: ${title(d).text}`);
       if (localStorage.getItem("shomer.notify") === "1" && "Notification" in window && Notification.permission === "granted") {
-        new Notification("מכשיר חדש ברשת", { body: `${displayName(d) || d.vendor || "מכשיר לא מזוהה"} · ${d.ip} · ${d.mac}`, tag: d.mac });
+        new Notification("מכשיר חדש ברשת", { body: `${title(d).text} · ${d.ip} · ${d.mac}`, tag: d.mac });
       }
     }
   }

@@ -2,62 +2,33 @@
 
 from __future__ import annotations
 
+import gzip
 import re
-import threading
-import urllib.request
 from pathlib import Path
 
-IEEE_URL = "https://standards-oui.ieee.org/oui/oui.txt"
-
-# Small offline fallback, used until the full IEEE registry has been downloaded.
-FALLBACK = {
-    "B827EB": "Raspberry Pi Foundation",
-    "DCA632": "Raspberry Pi Trading",
-    "E45F01": "Raspberry Pi Trading",
-    "000C29": "VMware",
-    "005056": "VMware",
-    "080027": "Oracle VirtualBox",
-}
-
-_LINE = re.compile(r"^([0-9A-F]{6})\s+\(base 16\)\s+(.+)$")
+DATA_FILE = Path(__file__).resolve().parent / "data" / "oui.tsv.gz"
 
 
 class VendorDB:
-    def __init__(self, cache_path: str | Path):
-        self.cache_path = Path(cache_path)
-        self.table: dict[str, str] = dict(FALLBACK)
-        self._load()
+    """MAC prefix -> manufacturer, from the IEEE OUI registry bundled with the app (no network needed)."""
 
-    def _load(self) -> None:
-        if not self.cache_path.exists():
-            return
-        table = dict(FALLBACK)
-        with self.cache_path.open(encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                m = _LINE.match(line.strip())
-                if m:
-                    table[m.group(1)] = _tidy(m.group(2))
-        self.table = table
-
-    def ensure_downloaded(self, background: bool = True) -> None:
-        if self.cache_path.exists():
-            return
-
-        def fetch():
-            try:
-                req = urllib.request.Request(IEEE_URL, headers={"User-Agent": "shomer-netwatch"})
-                with urllib.request.urlopen(req, timeout=30) as r:
-                    data = r.read()
-                self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-                self.cache_path.write_bytes(data)
-                self._load()
-            except Exception:
-                pass  # offline is fine: fallback table + "unknown" vendor
-
-        if background:
-            threading.Thread(target=fetch, daemon=True).start()
-        else:
-            fetch()
+    def __init__(self, extra_path: str | Path | None = None):
+        self.table: dict[str, str] = {}
+        try:
+            with gzip.open(DATA_FILE, "rt", encoding="utf-8") as fh:
+                for line in fh:
+                    prefix, _, name = line.rstrip("\n").partition("\t")
+                    if name:
+                        self.table[prefix] = name
+        except OSError:
+            pass
+        # Optional: a newer oui.txt from https://standards-oui.ieee.org/oui/oui.txt placed in data/
+        if extra_path and Path(extra_path).exists():
+            with Path(extra_path).open(encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    m = _LINE.match(line.strip())
+                    if m:
+                        self.table[m.group(1)] = _tidy(m.group(2))
 
     def lookup(self, mac: str) -> str | None:
         if is_randomized(mac):
@@ -65,13 +36,29 @@ class VendorDB:
         return self.table.get(mac.replace(":", "").upper()[:6])
 
 
+_LINE = re.compile(r"^([0-9A-F]{6})\s+\(base 16\)\s+(.+)$")
+
+
+ALIASES = {"Hon Hai Precision": "Foxconn", "Hon Hai Precision Ind": "Foxconn", "Amazon Technologies": "Amazon",
+           "Liteon Technology": "Lite-On", "Murata Manufacturing": "Murata", "AzureWave Technology": "AzureWave"}
+TRAILING = ("Technologies", "Technology", "Systems", "Electronics", "Communications", "Corporate",
+            "International", "Industrial", "Holdings", "Group", "Co", "Ind", "Mobile")
+
+
 def _tidy(name: str) -> str:
     name = name.strip()
-    for suffix in (", Inc.", " Inc.", ", Ltd.", " Co.,Ltd.", " Co., Ltd.", " Corporation",
-                   " Corp.", " Limited", " LLC", " GmbH", " Ltd", " Inc", ",Inc"):
+    for suffix in (", Inc.", " Inc.", ", Ltd.", " Co.,Ltd.", " Co., Ltd.", " Co.,Ltd", " Corporation",
+                   " Corp.", " Limited", " LLC", " GmbH", " Ltd", " Inc", ",Inc", " AG", " S.A.", " B.V."):
         if name.endswith(suffix):
-            name = name[: -len(suffix)].rstrip(" ,")
-    return name
+            name = name[: -len(suffix)].rstrip(" ,.")
+    name = name.rstrip(" ,.")
+    if name in ALIASES:
+        return ALIASES[name]
+    words = name.split()
+    while len(words) > 1 and words[-1].rstrip(".,") in TRAILING:
+        words.pop()
+    name = " ".join(words).rstrip(" ,.")
+    return ALIASES.get(name, name)
 
 
 def normalize_mac(mac: str) -> str | None:
@@ -103,9 +90,11 @@ KIND_RULES = [
     ("printer", r"printer|epson|canon|brother|hp[a-f0-9]{6}|laserjet|officejet|deskjet"),
     ("console", r"playstation|ps[45]|xbox|nintendo|switch"),
     ("camera", r"cam|doorbell|ring|arlo|hikvision|dahua|reolink|wyze"),
-    ("computer", r"macbook|imac|mac-?mini|laptop|desktop|-pc\b|^pc-|thinkpad|surface|win-|ubuntu|workstation"),
+    ("computer", r"desktop-|laptop-|macbook|imac|mac-?mini|laptop|desktop|-pc\b|^pc-|thinkpad|surface|win-|ubuntu|workstation"),
     ("server", r"raspberry|rpi|pi-?hole|nas|synology|qnap|server|homeassistant|vmware|virtualbox"),
-    ("iot", r"esp[_-]?|tasmota|shelly|tuya|hue|lifx|tplink|kasa|meross|smart"),
+    ("router", r"arcadyan|sagemcom|technicolor|zyxel|netgear|mikrotik|ubiquiti|eero|deco|mesh|extender|repeater"),
+    ("computer", r"intel corporate|realtek|liteon|azurewave|dell|lenovo|asustek|micro-star|gigabyte|hewlett|hp inc|hon hai|foxconn"),
+    ("iot", r"esp[_-]?|espressif|sonoff|itead|tasmota|shelly|tuya|hue|lifx|tplink|kasa|meross|smart"),
 ]
 
 

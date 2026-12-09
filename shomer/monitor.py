@@ -32,9 +32,24 @@ class Monitor:
 
     # ---------------------------------------------------------------- loop
     def start(self) -> None:
-        if not self.network:
-            self.vendors.ensure_downloaded()
+        self._backfill()
         threading.Thread(target=self._loop, daemon=True, name="scanner").start()
+
+    def _backfill(self) -> None:
+        """Fill in vendor/type for devices saved before the vendor list was available."""
+        for d in self.store.devices():
+            vendor = d["vendor"] or self.vendors.lookup(d["mac"])
+            kind = d["kind"]
+            if kind in (None, "unknown"):
+                kind = guess_kind(d["hostname"], vendor, is_gateway=d["ip"] == self.info.gateway,
+                                  is_self=d["mac"] == self.info.self_mac)
+            if vendor != d["vendor"] or kind != d["kind"]:
+                self.store.upsert_device(dict(mac=d["mac"], vendor=vendor, kind=kind))
+        if not self.store.get_meta("auto_trusted"):  # once: approve this computer and the router
+            for d in self.store.devices():
+                if d["mac"] == self.info.self_mac or d["ip"] == self.info.gateway:
+                    self.store.update_device(d["mac"], trusted=1)
+            self.store.set_meta("auto_trusted", True)
 
     def request_scan(self) -> None:
         self._wake.set()
@@ -79,7 +94,9 @@ class Monitor:
                               is_self=mac == self.info.self_mac)
             if dev is None:
                 record = dict(mac=mac, ip=ip, hostname=hostname, vendor=vendor, kind=kind,
-                              randomized=int(is_randomized(mac)), trusted=0, online=1,
+                              randomized=int(is_randomized(mac)), online=1,
+                              # your own computer and the router are obviously yours
+                              trusted=int(mac == self.info.self_mac or ip == self.info.gateway),
                               first_seen=now, last_seen=now)
                 self.store.upsert_device(record)
                 self.store.add_event(mac, "new", ip, now)

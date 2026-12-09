@@ -21,7 +21,6 @@ import struct
 import subprocess
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from .oui import normalize_mac
@@ -214,31 +213,6 @@ def scan(info: NetworkInfo) -> dict[str, str]:
 
 
 # ---------------------------------------------------------------- hostnames
-_pool = ThreadPoolExecutor(max_workers=16)
-
-
-def _rdns(ip: str) -> str | None:
-    try:
-        name = socket.gethostbyaddr(ip)[0]
-    except (OSError, UnicodeError):
-        return None
-    if not name or name == ip:
-        return None
-    for suffix in (".lan", ".local", ".home", ".localdomain", ".home.arpa", ".router"):
-        if name.lower().endswith(suffix):
-            name = name[: -len(suffix)]
-    return name
-
-
 def resolve_hostnames(ips: list[str], timeout: float = 3.0) -> dict[str, str]:
-    futures = {ip: _pool.submit(_rdns, ip) for ip in ips}
-    deadline = time.time() + timeout
-    out = {}
-    for ip, fut in futures.items():
-        try:
-            name = fut.result(timeout=max(0.05, deadline - time.time()))
-        except Exception:
-            name = None
-        if name:
-            out[ip] = name
-    return out
+    from .names import resolve
+    return resolve(ips, timeout)
